@@ -36,6 +36,7 @@ main{max-width:1000px;margin:auto;padding:64px 20px 90px}.section{margin:0 auto 
 .auth-form{display:grid;gap:12px;max-width:420px;margin-top:16px}
 .auth-form input{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:4px;background:#fbfcff;color:var(--ink)}
 .auth-form button,.logout-btn{border:0;background:var(--night);color:#fff;padding:12px 18px;border-radius:4px;cursor:pointer;font:12px Arial,sans-serif}
+.auth-form button:disabled{opacity:.6;cursor:wait}
 .auth-status{font:12px/1.6 Arial,sans-serif;color:#52688e;margin-top:12px;overflow-wrap:anywhere}
 .shared-list{display:grid;gap:14px;margin-top:20px}
 .shared-memory{border:1px solid var(--line);background:#f8f9fc;padding:18px}
@@ -43,7 +44,6 @@ main{max-width:1000px;margin:auto;padding:64px 20px 90px}.section{margin:0 auto 
 .shared-memory p{white-space:pre-wrap;margin:0;color:#53617a}
 .shared-memory img{display:block;max-width:100%;max-height:420px;object-fit:contain;margin:14px auto 0}
 .account-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-
 </style>
 </head>
 <body>
@@ -57,7 +57,6 @@ main{max-width:1000px;margin:auto;padding:64px 20px 90px}.section{margin:0 auto 
  </div>
 </header>
 <main>
-
  <section class="auth-area" id="shared-area">
   <h2>Nuestro espacio privado</h2>
   <p>Inicia sesión para ver los recuerdos que hemos guardado aquí. Cada uno tendrá su propio acceso.</p>
@@ -70,15 +69,14 @@ main{max-width:1000px;margin:auto;padding:64px 20px 90px}.section{margin:0 auto 
   <div class="auth-status" id="auth-status" role="status" aria-live="polite">Conéctate para cargar los recuerdos compartidos.</div>
   <div class="shared-list" id="shared-list"></div>
  </section>
-
  <section class="section">
   <div class="section-head"><div class="kicker">Capítulo uno</div><h2>Nuestros recuerdos</h2><p class="intro">Cada fotografía guarda un pedacito de nuestra historia. Toca cada espacio para agregar una foto de ustedes.</p></div>
   <div class="gallery">
-   <div class="polaroid" style="--tilt:-2deg"><label for="pic1"><div class="photo" id="frame1"><div class="placeholder"><b>＋</b>Agregar una fotografía</div><img alt="Recuerdo uno"></div>Un momento especial</label><input id="pic1" type="file" accept="image/*" data-frame="frame1"></div>
-   <div class="polaroid" style="--tilt:2deg"><label for="pic2"><div class="photo" id="frame2"><div class="placeholder"><b>＋</b>Agregar una fotografía</div><img alt="Recuerdo dos"></div>Una de mis favoritas</label><input id="pic2" type="file" accept="image/*" data-frame="frame2"></div>
-   <div class="polaroid" style="--tilt:-1deg"><label for="pic3"><div class="photo" id="frame3"><div class="placeholder"><b>＋</b>Agregar una fotografía</div><img alt="Recuerdo tres"></div>Así se ve la felicidad</label><input id="pic3" type="file" accept="image/*" data-frame="frame3"></div>
+   <div class="polaroid" style="--tilt:-2deg"><label for="pic1"><div class="photo" id="frame1"><div class="placeholder"><b>＋</b>Agregar una fotografía</div><img alt="Recuerdo uno"></div>Un momento especial</label><input id="pic1" type="file" accept="image/*" data-frame="frame1" data-slot="1"></div>
+   <div class="polaroid" style="--tilt:2deg"><label for="pic2"><div class="photo" id="frame2"><div class="placeholder"><b>＋</b>Agregar una fotografía</div><img alt="Recuerdo dos"></div>Una de mis favoritas</label><input id="pic2" type="file" accept="image/*" data-frame="frame2" data-slot="2"></div>
+   <div class="polaroid" style="--tilt:-1deg"><label for="pic3"><div class="photo" id="frame3"><div class="placeholder"><b>＋</b>Agregar una fotografía</div><img alt="Recuerdo tres"></div>Así se ve la felicidad</label><input id="pic3" type="file" accept="image/*" data-frame="frame3" data-slot="3"></div>
   </div>
-  <div class="upload-note">Las fotos se muestran desde tu dispositivo; el archivo no las sube a internet.</div>
+  <div class="upload-note">Las fotografías se guardan en nuestro espacio privado para que ambos puedan verlas al iniciar sesión.</div>
  </section>
  <section class="section">
   <div class="section-head"><div class="kicker">Con cariño</div><h2>Una carta para ti</h2></div>
@@ -129,14 +127,12 @@ play.addEventListener('click',async()=>{
 });
 player.addEventListener('ended',()=>play.textContent='▶ Reproducir');
 </script>
-
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 
 const SUPABASE_URL = 'https://ajagtzdywfvmjuadmgnp.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_R6Hn73z5FU7iUE9puK6oEw_fSoXkh7u';
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
-
 const loginForm = document.getElementById('login-form');
 const emailInput = document.getElementById('login-email');
 const passwordInput = document.getElementById('login-password');
@@ -145,12 +141,43 @@ const sharedList = document.getElementById('shared-list');
 const accountRow = document.getElementById('account-row');
 const accountLabel = document.getElementById('account-label');
 const logoutButton = document.getElementById('logout-btn');
+const photoInputs = [...document.querySelectorAll('input[data-frame]')];
+const slotTitles = {1:'Un momento especial',2:'Una de mis favoritas',3:'Así se ve la felicidad'};
+let currentUser = null;
+let isAdmin = false;
 
 function setStatus(message) { statusBox.textContent = message; }
 
+async function loadGalleryPhotos() {
+  const { data, error } = await supabase
+    .from('memories')
+    .select('id,title,body,image_path,sort_order,created_at')
+    .in('sort_order', [1,2,3])
+    .order('sort_order', { ascending: true });
+  if (error) {
+    setStatus('No se pudieron cargar las fotografías: ' + error.message);
+    return;
+  }
+  for (const input of photoInputs) {
+    const slot = Number(input.dataset.slot);
+    const frame = document.getElementById(input.dataset.frame);
+    const img = frame.querySelector('img');
+    const memory = (data || []).find(item => Number(item.sort_order) === slot && item.image_path);
+    if (!memory) {
+      img.removeAttribute('src');
+      frame.classList.remove('has-image');
+      continue;
+    }
+    const { data: signed, error: imageError } = await supabase.storage
+      .from('Recuerdos').createSignedUrl(memory.image_path, 3600);
+    if (imageError || !signed?.signedUrl) continue;
+    img.src = signed.signedUrl;
+    frame.classList.add('has-image');
+  }
+}
+
 async function loadSharedMemories() {
   sharedList.replaceChildren();
-  setStatus('Cargando recuerdos...');
   const { data, error } = await supabase
     .from('memories')
     .select('id,title,body,image_path,sort_order,created_at')
@@ -161,7 +188,7 @@ async function loadSharedMemories() {
     return;
   }
   if (!data || data.length === 0) {
-    setStatus('La conexión funciona. Todavía no hay recuerdos compartidos guardados.');
+    setStatus('La conexión funciona. Todavía no hay fotografías compartidas guardadas.');
     return;
   }
   for (const memory of data) {
@@ -187,20 +214,94 @@ async function loadSharedMemories() {
     }
     sharedList.appendChild(card);
   }
-  setStatus('Recuerdos cargados correctamente.');
+  setStatus('Recuerdos compartidos cargados correctamente.');
 }
 
+async function uploadPhoto(input) {
+  const file = input.files?.[0];
+  if (!file) return;
+  if (!currentUser || !isAdmin) {
+    setStatus('Solo la cuenta administradora puede agregar o cambiar fotografías.');
+    input.value = '';
+    return;
+  }
+  if (!file.type.startsWith('image/')) {
+    setStatus('Selecciona un archivo de imagen.'); input.value = ''; return;
+  }
+  if (file.size > 20 * 1024 * 1024) {
+    setStatus('La fotografía supera el límite de 20 MB.'); input.value = ''; return;
+  }
+  const slot = Number(input.dataset.slot);
+  const frame = document.getElementById(input.dataset.frame);
+  setStatus('Subiendo fotografía... no cierres esta página.');
+  input.disabled = true;
+  const extension = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g,'') || 'jpg';
+  const path = `${currentUser.id}/${slot}-${Date.now()}.${extension}`;
+  const { error: uploadError } = await supabase.storage
+    .from('Recuerdos').upload(path, file, { contentType: file.type, upsert: false });
+  if (uploadError) {
+    setStatus('No se pudo subir la fotografía: ' + uploadError.message);
+    input.disabled = false; input.value = ''; return;
+  }
+  const { data: existing, error: findError } = await supabase
+    .from('memories').select('id,image_path').eq('sort_order', slot).maybeSingle();
+  if (findError) {
+    await supabase.storage.from('Recuerdos').remove([path]);
+    setStatus('No se pudo revisar el espacio de la fotografía: ' + findError.message);
+    input.disabled = false; input.value = ''; return;
+  }
+  let saveResult;
+  const record = { title: slotTitles[slot], body: '', image_path: path, sort_order: slot };
+  if (existing) {
+    saveResult = await supabase.from('memories').update(record).eq('id', existing.id);
+  } else {
+    saveResult = await supabase.from('memories').insert(record);
+  }
+  if (saveResult.error) {
+    await supabase.storage.from('Recuerdos').remove([path]);
+    setStatus('La imagen se subió, pero no se pudo guardar el recuerdo: ' + saveResult.error.message);
+    input.disabled = false; input.value = ''; return;
+  }
+  if (existing?.image_path) {
+    await supabase.storage.from('Recuerdos').remove([existing.image_path]);
+  }
+  await loadGalleryPhotos();
+  await loadSharedMemories();
+  setStatus('Fotografía guardada y compartida correctamente.');
+  input.disabled = false;
+  input.value = '';
+}
+
+photoInputs.forEach(input => input.addEventListener('change', () => uploadPhoto(input)));
+
 async function updateSessionUI(session) {
-  const loggedIn = Boolean(session?.user);
+  currentUser = session?.user || null;
+  const loggedIn = Boolean(currentUser);
   loginForm.hidden = loggedIn;
   accountRow.hidden = !loggedIn;
   sharedList.replaceChildren();
   if (loggedIn) {
-    accountLabel.textContent = 'Sesión iniciada: ' + (session.user.email || '');
+    accountLabel.textContent = 'Sesión iniciada: ' + (currentUser.email || '');
+    const { data: adminValue, error: adminError } = await supabase.rpc('is_admin');
+    isAdmin = !adminError && adminValue === true;
+    photoInputs.forEach(input => { input.disabled = !isAdmin; });
+    if (!isAdmin) {
+      setStatus('Puedes ver los recuerdos compartidos. La cuenta administradora es la que agrega o cambia fotografías.');
+    } else {
+      setStatus('Sesión iniciada como administradora. Puedes agregar o cambiar las fotografías.');
+    }
+    await loadGalleryPhotos();
     await loadSharedMemories();
   } else {
+    isAdmin = false;
+    photoInputs.forEach(input => { input.disabled = true; });
     accountLabel.textContent = '';
     setStatus('Inicia sesión para cargar los recuerdos compartidos.');
+    for (const input of photoInputs) {
+      const frame = document.getElementById(input.dataset.frame);
+      frame.classList.remove('has-image');
+      frame.querySelector('img').removeAttribute('src');
+    }
   }
 }
 
@@ -234,6 +335,5 @@ supabase.auth.onAuthStateChange((_event, session) => {
   updateSessionUI(session);
 });
 </script>
-
 </body>
 </html>
