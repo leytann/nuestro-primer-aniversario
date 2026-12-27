@@ -29,6 +29,21 @@ main{max-width:1000px;margin:auto;padding:64px 20px 90px}.section{margin:0 auto 
 .footer{text-align:center;color:#71809a;font:12px Arial,sans-serif;padding:30px 0 0}.footer strong{display:block;font:italic 25px Georgia;color:#263b63;margin-bottom:8px}
 @media(max-width:700px){.gallery{grid-template-columns:1fr 1fr;gap:14px}.photo{height:180px}.timeline{grid-template-columns:1fr}.hero{min-height:80vh}.polaroid:nth-child(3){grid-column:1/-1;width:75%;justify-self:center}}
 @media(max-width:390px){.gallery{grid-template-columns:1fr}.polaroid:nth-child(3){grid-column:auto;width:100%}.photo{height:240px}}
+
+.auth-area{max-width:720px;margin:0 auto 76px;background:#fff;border:1px solid var(--line);padding:26px;box-shadow:0 12px 32px #14213b0d}
+.auth-area h2{font:italic 26px Georgia;color:var(--night);margin:0 0 8px}
+.auth-area p{font:13px/1.7 Arial,sans-serif;color:var(--muted)}
+.auth-form{display:grid;gap:12px;max-width:420px;margin-top:16px}
+.auth-form input{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:4px;background:#fbfcff;color:var(--ink)}
+.auth-form button,.logout-btn{border:0;background:var(--night);color:#fff;padding:12px 18px;border-radius:4px;cursor:pointer;font:12px Arial,sans-serif}
+.auth-status{font:12px/1.6 Arial,sans-serif;color:#52688e;margin-top:12px;overflow-wrap:anywhere}
+.shared-list{display:grid;gap:14px;margin-top:20px}
+.shared-memory{border:1px solid var(--line);background:#f8f9fc;padding:18px}
+.shared-memory h3{font:italic 21px Georgia;color:#233656;margin:0 0 8px}
+.shared-memory p{white-space:pre-wrap;margin:0;color:#53617a}
+.shared-memory img{display:block;max-width:100%;max-height:420px;object-fit:contain;margin:14px auto 0}
+.account-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+
 </style>
 </head>
 <body>
@@ -42,6 +57,20 @@ main{max-width:1000px;margin:auto;padding:64px 20px 90px}.section{margin:0 auto 
  </div>
 </header>
 <main>
+
+ <section class="auth-area" id="shared-area">
+  <h2>Nuestro espacio privado</h2>
+  <p>Inicia sesión para ver los recuerdos que hemos guardado aquí. Cada uno tendrá su propio acceso.</p>
+  <form class="auth-form" id="login-form">
+   <input id="login-email" type="email" autocomplete="username" placeholder="Correo electrónico" required>
+   <input id="login-password" type="password" autocomplete="current-password" placeholder="Contraseña" required>
+   <button type="submit">Entrar a nuestros recuerdos</button>
+  </form>
+  <div class="account-row" id="account-row" hidden><p id="account-label"></p><button class="logout-btn" id="logout-btn" type="button">Cerrar sesión</button></div>
+  <div class="auth-status" id="auth-status" role="status" aria-live="polite">Conéctate para cargar los recuerdos compartidos.</div>
+  <div class="shared-list" id="shared-list"></div>
+ </section>
+
  <section class="section">
   <div class="section-head"><div class="kicker">Capítulo uno</div><h2>Nuestros recuerdos</h2><p class="intro">Cada fotografía guarda un pedacito de nuestra historia. Toca cada espacio para agregar una foto de ustedes.</p></div>
   <div class="gallery">
@@ -100,5 +129,111 @@ play.addEventListener('click',async()=>{
 });
 player.addEventListener('ended',()=>play.textContent='▶ Reproducir');
 </script>
+
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+const SUPABASE_URL = 'https://ajagtzdywfvmjuadmgnp.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_R6Hn73z5FU7iUE9puK6oEw_fSoXkh7u';
+const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+
+const loginForm = document.getElementById('login-form');
+const emailInput = document.getElementById('login-email');
+const passwordInput = document.getElementById('login-password');
+const statusBox = document.getElementById('auth-status');
+const sharedList = document.getElementById('shared-list');
+const accountRow = document.getElementById('account-row');
+const accountLabel = document.getElementById('account-label');
+const logoutButton = document.getElementById('logout-btn');
+
+function setStatus(message) { statusBox.textContent = message; }
+
+async function loadSharedMemories() {
+  sharedList.replaceChildren();
+  setStatus('Cargando recuerdos...');
+  const { data, error } = await supabase
+    .from('memories')
+    .select('id,title,body,image_path,sort_order,created_at')
+    .order('sort_order', { ascending: true })
+    .order('created_at', { ascending: true });
+  if (error) {
+    setStatus('No se pudieron cargar los recuerdos: ' + error.message);
+    return;
+  }
+  if (!data || data.length === 0) {
+    setStatus('La conexión funciona. Todavía no hay recuerdos compartidos guardados.');
+    return;
+  }
+  for (const memory of data) {
+    const card = document.createElement('article');
+    card.className = 'shared-memory';
+    const heading = document.createElement('h3');
+    heading.textContent = memory.title || 'Un recuerdo';
+    card.appendChild(heading);
+    if (memory.body) {
+      const body = document.createElement('p');
+      body.textContent = memory.body;
+      card.appendChild(body);
+    }
+    if (memory.image_path) {
+      const { data: signed, error: imageError } = await supabase.storage
+        .from('Recuerdos').createSignedUrl(memory.image_path, 3600);
+      if (!imageError && signed?.signedUrl) {
+        const img = document.createElement('img');
+        img.src = signed.signedUrl;
+        img.alt = memory.title || 'Fotografía de un recuerdo';
+        card.appendChild(img);
+      }
+    }
+    sharedList.appendChild(card);
+  }
+  setStatus('Recuerdos cargados correctamente.');
+}
+
+async function updateSessionUI(session) {
+  const loggedIn = Boolean(session?.user);
+  loginForm.hidden = loggedIn;
+  accountRow.hidden = !loggedIn;
+  sharedList.replaceChildren();
+  if (loggedIn) {
+    accountLabel.textContent = 'Sesión iniciada: ' + (session.user.email || '');
+    await loadSharedMemories();
+  } else {
+    accountLabel.textContent = '';
+    setStatus('Inicia sesión para cargar los recuerdos compartidos.');
+  }
+}
+
+loginForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const submitButton = loginForm.querySelector('button[type="submit"]');
+  submitButton.disabled = true;
+  setStatus('Verificando acceso...');
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email: emailInput.value.trim(),
+    password: passwordInput.value
+  });
+  submitButton.disabled = false;
+  if (error) {
+    setStatus('No se pudo iniciar sesión. Revisa el correo y la contraseña.');
+    return;
+  }
+  passwordInput.value = '';
+  await updateSessionUI(data.session);
+});
+
+logoutButton.addEventListener('click', async () => {
+  const { error } = await supabase.auth.signOut();
+  if (error) { setStatus('No se pudo cerrar la sesión: ' + error.message); return; }
+  await updateSessionUI(null);
+});
+
+const { data: sessionData } = await supabase.auth.getSession();
+await updateSessionUI(sessionData.session);
+supabase.auth.onAuthStateChange((_event, session) => {
+  updateSessionUI(session);
+});
+</script>
+
 </body>
 </html>
